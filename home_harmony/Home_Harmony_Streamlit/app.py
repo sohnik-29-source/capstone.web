@@ -1,513 +1,448 @@
 
-from flask import Flask, request, jsonify, send_from_directory
-from flask_cors import CORS
-from functools import wraps
-from dotenv import load_dotenv
+import streamlit as st
 import requests
+import pandas as pd
 import os
+from dotenv import load_dotenv
+from datetime import date
 
 load_dotenv()
 
-app = Flask(__name__, static_folder="static")
-CORS(app)
+st.set_page_config(
+    page_title="Home Harmony AI",
+    page_icon="🏡",
+    layout="wide"
+)
 
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
+try:
+    SUPABASE_URL = st.secrets["SUPABASE_URL"].rstrip("/")
+    SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
+except Exception:
+    SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+    SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 
 AUTH_URL = SUPABASE_URL + "/auth/v1"
 REST_URL = SUPABASE_URL + "/rest/v1"
 
+MODULES = {
+    "Tasks": "task",
+    "Groceries": "grocery",
+    "Expenses": "expense",
+    "Inventory": "inventory",
+    "Room Organizer": "room",
+    "Meal Planner": "meal",
+    "Maintenance": "maintenance"
+}
 
-# SUPABASE HEADERS
-def supabase_headers(token=None):
 
-    headers = {
+def headers(token=None):
+    result = {
         "apikey": SUPABASE_KEY,
         "Content-Type": "application/json"
     }
 
     if token:
-        headers["Authorization"] = "Bearer " + token
+        result["Authorization"] = "Bearer " + token
 
-    return headers
-
-
-# CHECK CONFIGURATION
-def check_configuration():
-
-    return bool(SUPABASE_URL and SUPABASE_KEY)
+    return result
 
 
-# AUTHENTICATION
-def auth_required(fn):
+def login_user(email, password):
+    response = requests.post(
+        AUTH_URL + "/token?grant_type=password",
+        headers=headers(),
+        json={"email": email, "password": password},
+        timeout=20
+    )
 
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-
-        if not check_configuration():
-            return jsonify({
-                "error": "Supabase configuration missing. Check your .env file."
-            }), 500
-
-        header = request.headers.get("Authorization", "")
-        token = header.replace("Bearer ", "").strip()
-
-        if not token:
-            return jsonify({
-                "error": "Please log in again."
-            }), 401
-
-        try:
-            response = requests.get(
-                AUTH_URL + "/user",
-                headers=supabase_headers(token),
-                timeout=20
-            )
-
-            if response.status_code != 200:
-                return jsonify({
-                    "error": "Your login session is invalid or expired. Please log in again."
-                }), 401
-
-            user = response.json()
-
-            request.user_id = user["id"]
-            request.current_user = user
-            request.access_token = token
-
-        except requests.RequestException:
-            return jsonify({
-                "error": "Authentication service unavailable."
-            }), 503
-
-        return fn(*args, **kwargs)
-
-    return wrapper
-
-
-# HOME PAGE
-@app.get("/")
-def home():
-
-    return send_from_directory("static", "index.html")
-
-
-# HEALTH CHECK
-@app.get("/api/health")
-def health():
-
-    if not check_configuration():
-        return jsonify({
-            "status": "error",
-            "message": "Supabase configuration missing."
-        }), 500
-
-    return jsonify({
-        "status": "success",
-        "message": "Home Harmony AI backend is running."
-    })
-
-
-# REGISTER
-@app.post("/api/register")
-def register():
-
-    if not check_configuration():
-        return jsonify({
-            "error": "Supabase configuration missing."
-        }), 500
-
-    data = request.get_json() or {}
-
-    name = data.get("name", "").strip()
-    email = data.get("email", "").strip().lower()
-    password = data.get("password", "")
-
-    if not name or not email or len(password) < 6:
-        return jsonify({
-            "error": "Enter your name, email and a password of at least 6 characters."
-        }), 400
+    if response.status_code == 200:
+        return response.json()
 
     try:
+        message = response.json().get("msg") or response.json().get("message") or response.json().get("error_description")
+    except Exception:
+        message = response.text
 
-        response = requests.post(
-            AUTH_URL + "/signup",
-            headers=supabase_headers(),
-            json={
-                "email": email,
-                "password": password,
-                "data": {
-                    "name": name
-                }
-            },
-            timeout=20
-        )
+    raise Exception(message or "Login failed.")
 
+
+def register_user(name, email, password):
+    response = requests.post(
+        AUTH_URL + "/signup",
+        headers=headers(),
+        json={
+            "email": email,
+            "password": password,
+            "data": {"name": name}
+        },
+        timeout=20
+    )
+
+    if response.status_code not in (200, 201):
         try:
-            result = response.json()
-        except ValueError:
-            result = {}
+            message = response.json().get("msg") or response.json().get("message") or response.json().get("error_description")
+        except Exception:
+            message = response.text
 
-        if response.status_code not in (200, 201):
-            return jsonify({
-                "error": (
-                    result.get("msg")
-                    or result.get("message")
-                    or result.get("error_description")
-                    or result.get("error")
-                    or response.text
-                    or "Registration failed."
-                )
-            }), response.status_code
+        raise Exception(message or "Registration failed.")
 
-        session = result.get("session")
-
-        if session and session.get("access_token"):
-
-            return jsonify({
-                "token": session["access_token"],
-                "name": name,
-                "email": email
-            }), 201
-
-        return jsonify({
-            "message": "Account created. Please verify your email before logging in.",
-            "name": name,
-            "email": email
-        }), 201
-
-    except requests.RequestException:
-
-        return jsonify({
-            "error": "Supabase registration service unavailable."
-        }), 503
+    return response.json()
 
 
-# LOGIN
-@app.post("/api/login")
-def login():
-
-    if not check_configuration():
-        return jsonify({
-            "error": "Supabase configuration missing."
-        }), 500
-
-    data = request.get_json() or {}
-
-    email = data.get("email", "").strip().lower()
-    password = data.get("password", "")
-
-    if not email or not password:
-        return jsonify({
-            "error": "Please enter your email and password."
-        }), 400
-
-    try:
-
-        response = requests.post(
-            AUTH_URL + "/token?grant_type=password",
-            headers=supabase_headers(),
-            json={
-                "email": email,
-                "password": password
-            },
-            timeout=20
-        )
-
-        try:
-            result = response.json()
-        except ValueError:
-            result = {}
-
-        if response.status_code != 200:
-
-            error_message = (
-                result.get("msg")
-                or result.get("message")
-                or result.get("error_description")
-                or result.get("error")
-                or "Login failed. Check your email and password."
-            )
-
-            return jsonify({
-                "error": error_message
-            }), response.status_code
-
-        user = result.get("user", {})
-        metadata = user.get("user_metadata") or {}
-
-        return jsonify({
-            "token": result["access_token"],
-            "name": metadata.get("name", email.split("@")[0]),
-            "email": email
-        })
-
-    except requests.RequestException:
-
-        return jsonify({
-            "error": "Login service unavailable."
-        }), 503
-
-
-# SERIALIZE ITEM
-def serialize(item):
-
-    return {
-        "id": item.get("id"),
-        "kind": item.get("kind"),
-        "title": item.get("title"),
-        "category": item.get("category"),
-        "amount": item.get("amount"),
-        "due_date": item.get("due_date"),
-        "status": item.get("status"),
-        "notes": item.get("notes")
-    }
-
-
-# GET ALL ITEMS
-@app.get("/api/items")
-@auth_required
 def get_items():
+    response = requests.get(
+        REST_URL + "/items",
+        headers=headers(st.session_state.token),
+        params={
+            "select": "*",
+            "user_id": "eq." + st.session_state.user_id,
+            "order": "created_at.desc"
+        },
+        timeout=20
+    )
 
-    try:
+    if response.status_code != 200:
+        raise Exception(response.text)
 
-        response = requests.get(
-            REST_URL + "/items",
-            headers=supabase_headers(request.access_token),
-            params={
-                "select": "*",
-                "user_id": "eq." + request.user_id,
-                "order": "created_at.desc"
-            },
-            timeout=20
-        )
-
-        if response.status_code != 200:
-            return jsonify({
-                "error": response.text
-            }), response.status_code
-
-        return jsonify([
-            serialize(item) for item in response.json()
-        ])
-
-    except requests.RequestException:
-
-        return jsonify({
-            "error": "Unable to fetch records."
-        }), 503
+    return response.json()
 
 
-# ADD ITEM
-@app.post("/api/items")
-@auth_required
-def add_item():
+def add_item(item):
+    response = requests.post(
+        REST_URL + "/items",
+        headers={
+            **headers(st.session_state.token),
+            "Prefer": "return=representation"
+        },
+        json=item,
+        timeout=20
+    )
 
-    data = request.get_json() or {}
-
-    allowed = {
-        "task",
-        "grocery",
-        "expense",
-        "inventory",
-        "room",
-        "meal",
-        "maintenance"
-    }
-
-    kind = data.get("kind")
-    title = data.get("title", "").strip()
-
-    if kind not in allowed or not title:
-        return jsonify({
-            "error": "Choose a valid module and enter a title."
-        }), 400
-
-    try:
-
-        amount = float(data.get("amount") or 0)
-
-        if amount < 0:
-            return jsonify({
-                "error": "Amount cannot be negative."
-            }), 400
-
-        item = {
-            "user_id": request.user_id,
-            "kind": kind,
-            "title": title,
-            "category": data.get("category", ""),
-            "amount": amount,
-            "due_date": data.get("due_date") or "",
-            "status": data.get("status", "Pending"),
-            "notes": data.get("notes", "")
-        }
-
-        response = requests.post(
-            REST_URL + "/items",
-            headers={
-                **supabase_headers(request.access_token),
-                "Prefer": "return=representation"
-            },
-            json=item,
-            timeout=20
-        )
-
-        if response.status_code not in (200, 201):
-            return jsonify({
-                "error": response.text
-            }), response.status_code
-
-        rows = response.json()
-
-        if not rows:
-            return jsonify({
-                "error": "Record was not saved."
-            }), 500
-
-        return jsonify(serialize(rows[0])), 201
-
-    except (ValueError, TypeError):
-
-        return jsonify({
-            "error": "Enter a valid amount."
-        }), 400
-
-    except requests.RequestException:
-
-        return jsonify({
-            "error": "Unable to save record."
-        }), 503
+    if response.status_code not in (200, 201):
+        raise Exception(response.text)
 
 
-# UPDATE ITEM
-@app.patch("/api/items/<int:item_id>")
-@auth_required
-def update_item(item_id):
+def update_item(item_id, data):
+    response = requests.patch(
+        REST_URL + "/items",
+        headers={
+            **headers(st.session_state.token),
+            "Prefer": "return=representation"
+        },
+        params={
+            "id": "eq." + str(item_id),
+            "user_id": "eq." + st.session_state.user_id
+        },
+        json=data,
+        timeout=20
+    )
 
-    data = request.get_json() or {}
+    if response.status_code not in (200, 204):
+        raise Exception(response.text)
 
-    allowed_fields = [
-        "title",
-        "category",
-        "amount",
-        "due_date",
-        "status",
-        "notes"
+
+def delete_item(item_id):
+    response = requests.delete(
+        REST_URL + "/items",
+        headers=headers(st.session_state.token),
+        params={
+            "id": "eq." + str(item_id),
+            "user_id": "eq." + st.session_state.user_id
+        },
+        timeout=20
+    )
+
+    if response.status_code not in (200, 204):
+        raise Exception(response.text)
+
+
+def show_login():
+    st.title("🏡 Home Harmony AI")
+    st.subheader("Your Smart Home Organizer")
+    st.write("Organize your home, manage routines and simplify everyday life.")
+
+    login_tab, register_tab = st.tabs(["Login", "Create Account"])
+
+    with login_tab:
+        with st.form("login_form"):
+            email = st.text_input("Email")
+            password = st.text_input("Password", type="password")
+            submitted = st.form_submit_button("Login", use_container_width=True)
+
+            if submitted:
+                try:
+                    if not email or not password:
+                        st.warning("Enter your email and password.")
+                    else:
+                        result = login_user(email, password)
+                        user = result.get("user", {})
+
+                        st.session_state.token = result["access_token"]
+                        st.session_state.user_id = user["id"]
+                        st.session_state.name = (
+                            user.get("user_metadata", {}).get("name")
+                            or email.split("@")[0]
+                        )
+
+                        st.rerun()
+
+                except Exception as error:
+                    st.error(str(error))
+
+    with register_tab:
+        with st.form("register_form"):
+            name = st.text_input("Full Name")
+            email = st.text_input("Email Address", key="register_email")
+            password = st.text_input(
+                "Create Password",
+                type="password",
+                key="register_password"
+            )
+
+            submitted = st.form_submit_button(
+                "Create Account",
+                use_container_width=True
+            )
+
+            if submitted:
+                try:
+                    if not name or not email or len(password) < 6:
+                        st.warning("Enter all details. Password must have at least 6 characters.")
+                    else:
+                        result = register_user(name, email, password)
+
+                        if result.get("session"):
+                            user = result.get("user", {})
+                            st.session_state.token = result["session"]["access_token"]
+                            st.session_state.user_id = user["id"]
+                            st.session_state.name = name
+                            st.rerun()
+                        else:
+                            st.success("Account created! Verify your email, then log in.")
+
+                except Exception as error:
+                    st.error(str(error))
+
+
+def show_dashboard(items):
+    st.title("🏡 Home Dashboard")
+    st.write("Welcome back, " + st.session_state.name + "!")
+
+    total = len(items)
+    tasks = sum(1 for x in items if x["kind"] == "task")
+    groceries = sum(1 for x in items if x["kind"] == "grocery")
+    expenses = sum(
+        float(x.get("amount") or 0)
+        for x in items if x["kind"] == "expense"
+    )
+
+    a, b, c, d = st.columns(4)
+
+    a.metric("Total Records", total)
+    b.metric("Tasks", tasks)
+    c.metric("Groceries", groceries)
+    d.metric("Total Expenses", "₹" + format(expenses, ".2f"))
+
+    st.divider()
+    st.subheader("Your Home Management Modules")
+
+    columns = st.columns(3)
+
+    descriptions = [
+        ("📝 Tasks", "Manage daily tasks and responsibilities."),
+        ("🛒 Groceries", "Organize your shopping list."),
+        ("💰 Expenses", "Track your household spending."),
+        ("📦 Inventory", "Manage household products."),
+        ("🛋️ Room Organizer", "Organize your rooms and spaces."),
+        ("🍽️ Meal Planner", "Plan your meals."),
+        ("🔧 Maintenance", "Track home maintenance activities.")
     ]
 
-    update_data = {
-        key: data[key]
-        for key in allowed_fields
-        if key in data
+    for index, (title, description) in enumerate(descriptions):
+        with columns[index % 3]:
+            st.info("**" + title + "**\n\n" + description)
+
+
+def show_module(module_name, kind, items):
+    st.title(module_name)
+
+    with st.expander("➕ Add New Record", expanded=True):
+        with st.form("add_" + kind):
+            title = st.text_input("Title")
+            category = st.text_input("Category")
+
+            amount = st.number_input(
+                "Amount (₹), if applicable",
+                min_value=0.0,
+                value=0.0,
+                step=10.0
+            )
+
+            due_date = st.date_input(
+                "Date",
+                value=date.today()
+            )
+
+            status = st.selectbox(
+                "Status",
+                ["Pending", "In Progress", "Completed"]
+            )
+
+            notes = st.text_area("Notes")
+
+            submitted = st.form_submit_button(
+                "Save Record",
+                use_container_width=True
+            )
+
+            if submitted:
+                if not title.strip():
+                    st.warning("Please enter a title.")
+                else:
+                    try:
+                        add_item({
+                            "user_id": st.session_state.user_id,
+                            "kind": kind,
+                            "title": title.strip(),
+                            "category": category,
+                            "amount": amount,
+                            "due_date": str(due_date),
+                            "status": status,
+                            "notes": notes
+                        })
+
+                        st.success("Record saved successfully!")
+                        st.rerun()
+
+                    except Exception as error:
+                        st.error("Unable to save: " + str(error))
+
+    st.divider()
+    st.subheader("Saved Records")
+
+    module_items = [x for x in items if x["kind"] == kind]
+
+    if not module_items:
+        st.info("No records added yet.")
+        return
+
+    for item in module_items:
+        with st.container(border=True):
+            st.write("### " + str(item["title"]))
+
+            st.write("Category:", item.get("category") or "Not specified")
+            st.write("Amount: ₹" + str(item.get("amount") or 0))
+            st.write("Date:", item.get("due_date") or "Not specified")
+            st.write("Notes:", item.get("notes") or "No notes")
+
+            current_status = item.get("status") or "Pending"
+
+            selected_status = st.selectbox(
+                "Update Status",
+                ["Pending", "In Progress", "Completed"],
+                index=["Pending", "In Progress", "Completed"].index(
+                    current_status
+                ) if current_status in ["Pending", "In Progress", "Completed"] else 0,
+                key="status_" + str(item["id"])
+            )
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                if st.button(
+                    "Update",
+                    key="update_" + str(item["id"])
+                ):
+                    try:
+                        update_item(
+                            item["id"],
+                            {"status": selected_status}
+                        )
+                        st.success("Status updated!")
+                        st.rerun()
+                    except Exception as error:
+                        st.error(str(error))
+
+            with col2:
+                if st.button(
+                    "Delete",
+                    key="delete_" + str(item["id"])
+                ):
+                    try:
+                        delete_item(item["id"])
+                        st.success("Record deleted!")
+                        st.rerun()
+                    except Exception as error:
+                        st.error(str(error))
+
+
+def main():
+    st.markdown("""
+    <style>
+    .stApp {
+        background-color: #f5f8f2;
     }
+    h1, h2, h3 {
+        color: #27834c;
+    }
+    </style>
+    """, unsafe_allow_html=True)
 
-    if "title" in update_data:
-        update_data["title"] = str(update_data["title"]).strip()
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        st.error("Supabase configuration is missing. Add SUPABASE_URL and SUPABASE_KEY in Streamlit Secrets.")
+        st.stop()
 
-        if not update_data["title"]:
-            return jsonify({
-                "error": "Title cannot be empty."
-            }), 400
+    if "token" not in st.session_state:
+        st.session_state.token = None
 
-    if not update_data:
-        return jsonify({
-            "error": "No valid fields to update."
-        }), 400
+    if "user_id" not in st.session_state:
+        st.session_state.user_id = None
 
-    try:
+    if "name" not in st.session_state:
+        st.session_state.name = ""
 
-        response = requests.patch(
-            REST_URL + "/items",
-            headers={
-                **supabase_headers(request.access_token),
-                "Prefer": "return=representation"
-            },
-            params={
-                "id": "eq." + str(item_id),
-                "user_id": "eq." + request.user_id
-            },
-            json=update_data,
-            timeout=20
+    if not st.session_state.token:
+        show_login()
+        return
+
+    with st.sidebar:
+        st.title("🏡 Home Harmony AI")
+        st.write("Hello, " + st.session_state.name)
+
+        page = st.radio(
+            "Navigation",
+            [
+                "Dashboard",
+                "Tasks",
+                "Groceries",
+                "Expenses",
+                "Inventory",
+                "Room Organizer",
+                "Meal Planner",
+                "Maintenance"
+            ]
         )
 
-        if response.status_code not in (200, 204):
-            return jsonify({
-                "error": response.text
-            }), response.status_code
-
-        rows = response.json() if response.content else []
-
-        if not rows:
-            return jsonify({
-                "error": "Record not found."
-            }), 404
-
-        return jsonify(serialize(rows[0]))
-
-    except requests.RequestException:
-
-        return jsonify({
-            "error": "Unable to update record."
-        }), 503
-
-
-# DELETE ITEM
-@app.delete("/api/items/<int:item_id>")
-@auth_required
-def delete_item(item_id):
+        if st.button("Logout", use_container_width=True):
+            st.session_state.token = None
+            st.session_state.user_id = None
+            st.session_state.name = ""
+            st.rerun()
 
     try:
+        items = get_items()
 
-        response = requests.delete(
-            REST_URL + "/items",
-            headers={
-                **supabase_headers(request.access_token),
-                "Prefer": "return=representation"
-            },
-            params={
-                "id": "eq." + str(item_id),
-                "user_id": "eq." + request.user_id
-            },
-            timeout=20
-        )
+        if page == "Dashboard":
+            show_dashboard(items)
+        else:
+            show_module(
+                page,
+                MODULES[page],
+                items
+            )
 
-        if response.status_code not in (200, 204):
-            return jsonify({
-                "error": response.text
-            }), response.status_code
-
-        return jsonify({
-            "success": True
-        })
-
-    except requests.RequestException:
-
-        return jsonify({
-            "error": "Unable to delete record."
-        }), 503
+    except Exception as error:
+        st.error("Unable to connect to your records: " + str(error))
 
 
-# PROFILE
-@app.get("/api/profile")
-@auth_required
-def profile():
-
-    user = request.current_user
-    metadata = user.get("user_metadata") or {}
-
-    return jsonify({
-        "name": metadata.get("name", ""),
-        "email": user.get("email", "")
-    })
-
-
-# RUN APPLICATION
-if __name__ == "__main__":
-
-    app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=True,
-        use_reloader=False
-    )
+main()
