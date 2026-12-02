@@ -10,7 +10,10 @@ st.set_page_config(
     layout="wide"
 )
 
+# =====================================
 # SUPABASE CONFIGURATION
+# =====================================
+
 try:
     SUPABASE_URL = st.secrets["SUPABASE_URL"].rstrip("/")
     SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
@@ -32,86 +35,111 @@ MODULES = {
 }
 
 
-# PROFESSIONAL THEME
+# =====================================
+# PREMIUM PINK LAVENDER THEME
+# =====================================
+
 def apply_theme():
+
     st.markdown("""
     <style>
 
-    /* MAIN PAGE */
-    .stApp {
-        background-color: #F5F8F2;
-        color: #26352A;
+    html {
+        scroll-behavior: smooth;
     }
 
-    /* MAIN CONTENT */
+    .stApp {
+        background: linear-gradient(
+            135deg,
+            #FFF7F8 0%,
+            #F8F0FA 50%,
+            #FFF9F1 100%
+        );
+        color: #493746;
+    }
+
     .main .block-container {
         padding-top: 2rem;
         padding-bottom: 3rem;
         max-width: 1200px;
     }
 
-    /* HEADINGS */
     h1, h2, h3, h4 {
-        color: #176B3A !important;
+        color: #925477 !important;
         font-weight: 700 !important;
     }
 
-    /* NORMAL TEXT */
-    p, label, span, li {
-        color: #26352A !important;
+    p, label, li {
+        color: #493746 !important;
     }
 
     /* SIDEBAR */
+
     [data-testid="stSidebar"] {
-        background-color: #E2F4E5;
+        background: linear-gradient(
+            180deg,
+            #F8E5EF,
+            #EEE6FA
+        );
+        border-right: 1px solid #E8C9DC;
     }
 
     [data-testid="stSidebar"] * {
-        color: #174B2B !important;
+        color: #70445F !important;
     }
 
     /* INPUT LABELS */
+
     [data-testid="stTextInput"] label,
     [data-testid="stTextArea"] label,
     [data-testid="stSelectbox"] label,
     [data-testid="stNumberInput"] label,
     [data-testid="stDateInput"] label {
-        color: #26352A !important;
+        color: #70445F !important;
         font-weight: 600 !important;
     }
 
     /* INPUT BOXES */
+
     [data-testid="stTextInput"] input,
     [data-testid="stTextArea"] textarea,
-    [data-testid="stNumberInput"] input {
+    [data-testid="stNumberInput"] input,
+    [data-testid="stDateInput"] input {
         background-color: #FFFFFF !important;
-        color: #26352A !important;
-        border: 1px solid #A8C9AD !important;
-        border-radius: 8px !important;
+        color: #493746 !important;
+        border: 1px solid #DDB9CF !important;
+        border-radius: 12px !important;
     }
 
-    /* PLACEHOLDER */
     input::placeholder,
     textarea::placeholder {
-        color: #777777 !important;
+        color: #907D8A !important;
         opacity: 1 !important;
     }
 
     /* SELECT BOX */
+
     [data-testid="stSelectbox"] div[data-baseweb="select"] {
         background-color: #FFFFFF !important;
-        color: #26352A !important;
+        color: #493746 !important;
     }
 
     /* BUTTONS */
+
     .stButton > button,
     .stFormSubmitButton > button {
-        background-color: #27834C !important;
+        background: linear-gradient(
+            90deg,
+            #C46C98,
+            #9872B5
+        ) !important;
         color: #FFFFFF !important;
         border: none !important;
-        border-radius: 10px !important;
+        border-radius: 12px !important;
         font-weight: 700 !important;
-        padding: 0.6rem 1rem !important;
+        padding: 0.65rem 1rem !important;
+        transition: all 0.3s ease !important;
+        box-shadow: 0 5px 12px rgba(150, 90, 130, 0.15);
     }
 
     .stButton > button *,
@@ -121,70 +149,214 @@ def apply_theme():
 
     .stButton > button:hover,
     .stFormSubmitButton > button:hover {
-        background-color: #176B3A !important;
-        border: none !important;
+        background: linear-gradient(
+            90deg,
+            #AD527F,
+            #80569F
+        ) !important;
+        transform: translateY(-3px) scale(1.02);
+        box-shadow: 0 9px 20px rgba(150, 90, 130, 0.25);
     }
 
     /* TABS */
+
     [data-testid="stTabs"] button {
-        color: #176B3A !important;
+        color: #925477 !important;
         font-weight: 700 !important;
     }
 
     [data-testid="stTabs"] button p {
-        color: #176B3A !important;
+        color: #925477 !important;
     }
 
     /* METRICS */
+
+    [data-testid="stMetric"] {
+        background: rgba(255,255,255,0.9);
+        border: 1px solid #EAD5E3;
+        border-radius: 18px;
+        padding: 16px;
+        box-shadow: 0 8px 20px rgba(130, 75, 110, 0.08);
+        transition: all 0.3s ease;
+    }
+
+    [data-testid="stMetric"]:hover {
+        transform: translateY(-6px);
+        box-shadow: 0 14px 25px rgba(130, 75, 110, 0.16);
+    }
+
     [data-testid="stMetricValue"] {
-        color: #176B3A !important;
+        color: #A34F7D !important;
     }
 
     [data-testid="stMetricLabel"] {
-        color: #26352A !important;
+        color: #60485A !important;
     }
 
-    /* CARDS */
+    /* 3D STREAMLIT CARDS */
+
     [data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #FFFFFF;
-        border: 1px solid #D5E6D5;
-        border-radius: 12px;
-        padding: 10px;
+        background: rgba(255,255,255,0.9) !important;
+        border: 1px solid #EAD5E3 !important;
+        border-radius: 20px !important;
+        padding: 12px;
+        box-shadow: 0 8px 20px rgba(130, 75, 110, 0.08);
+        transition: all 0.35s ease !important;
+        transform-style: preserve-3d;
     }
 
-    /* EXPANDER */
+    [data-testid="stVerticalBlockBorderWrapper"]:hover {
+        transform: perspective(1000px)
+                   translateY(-8px)
+                   rotateX(2deg)
+                   rotateY(-2deg);
+        box-shadow: 0 18px 35px rgba(130, 75, 110, 0.18);
+        border-color: #D9A9C6 !important;
+    }
+
+    /* EXPANDERS */
+
     [data-testid="stExpander"] {
         background-color: #FFFFFF;
-        border: 1px solid #D5E6D5;
-        border-radius: 10px;
+        border: 1px solid #E5C9DA;
+        border-radius: 14px;
     }
 
-    /* RADIO BUTTONS */
-    [data-testid="stRadio"] label {
-        color: #26352A !important;
-    }
+    /* RADIO AND CHECKBOX */
 
-    /* CHECKBOX */
+    [data-testid="stRadio"] label,
     [data-testid="stCheckbox"] label {
-        color: #26352A !important;
+        color: #493746 !important;
     }
 
     /* DIVIDER */
+
     hr {
-        border-color: #C8DDC9;
+        border-color: #E8D2E0;
     }
 
     /* ALERTS */
+
     [data-testid="stAlert"] p {
-        color: #26352A !important;
+        color: #493746 !important;
+    }
+
+    /* WELCOME BANNER */
+
+    .welcome-banner {
+        background: linear-gradient(
+            120deg,
+            #FCE7EF,
+            #EEE5FA,
+            #FFF0E5
+        );
+        border-radius: 25px;
+        padding: 32px;
+        border: 1px solid #EAD5E3;
+        box-shadow: 0 12px 30px rgba(150, 90, 130, 0.12);
+        animation: floatBanner 4s ease-in-out infinite;
+    }
+
+    @keyframes floatBanner {
+        0%, 100% {
+            transform: translateY(0);
+        }
+        50% {
+            transform: translateY(-5px);
+        }
+    }
+
+    /* FEATURE CAROUSEL */
+
+    .feature-carousel {
+        display: flex;
+        gap: 18px;
+        overflow-x: auto;
+        padding: 20px 8px 28px;
+        scroll-snap-type: x mandatory;
+        scroll-behavior: smooth;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .feature-carousel::-webkit-scrollbar {
+        height: 7px;
+    }
+
+    .feature-carousel::-webkit-scrollbar-thumb {
+        background: #D9A9C6;
+        border-radius: 10px;
+    }
+
+    .feature-card {
+        flex: 0 0 230px;
+        min-height: 180px;
+        padding: 25px 20px;
+        border-radius: 22px;
+        background: linear-gradient(
+            145deg,
+            #FFFFFF,
+            #FCEAF2
+        );
+        border: 1px solid #EAD5E3;
+        box-shadow: 0 8px 20px rgba(130, 75, 110, 0.10);
+        scroll-snap-align: start;
+        transition: all 0.35s ease;
+        transform-style: preserve-3d;
+    }
+
+    .feature-card:nth-child(even) {
+        background: linear-gradient(
+            145deg,
+            #FFFFFF,
+            #F0E8FA
+        );
+    }
+
+    .feature-card:hover {
+        transform: perspective(900px)
+                   translateY(-10px)
+                   rotateY(-5deg)
+                   scale(1.03);
+        box-shadow: 0 18px 30px rgba(130, 75, 110, 0.18);
+    }
+
+    .feature-icon {
+        font-size: 38px;
+        margin-bottom: 12px;
+    }
+
+    .feature-title {
+        color: #925477;
+        font-size: 19px;
+        font-weight: 700;
+    }
+
+    .feature-description {
+        color: #60485A;
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    /* ACCESSIBILITY */
+
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
     }
 
     </style>
     """, unsafe_allow_html=True)
 
 
-# COMMON HEADERS
+# =====================================
+# SUPABASE HEADERS
+# =====================================
+
 def headers(token=None):
+
     result = {
         "apikey": SUPABASE_KEY,
         "Content-Type": "application/json"
@@ -196,8 +368,12 @@ def headers(token=None):
     return result
 
 
+# =====================================
 # LOGIN
+# =====================================
+
 def login_user(email, password):
+
     response = requests.post(
         AUTH_URL + "/token?grant_type=password",
         headers=headers(),
@@ -212,12 +388,10 @@ def login_user(email, password):
         return response.json()
 
     try:
-        message = response.json().get(
-            "msg",
-            response.json().get(
-                "message",
-                response.json().get("error_description")
-            )
+        message = (
+            response.json().get("msg")
+            or response.json().get("message")
+            or response.json().get("error_description")
         )
     except Exception:
         message = response.text
@@ -225,8 +399,12 @@ def login_user(email, password):
     raise Exception(message or "Login failed.")
 
 
+# =====================================
 # REGISTRATION
+# =====================================
+
 def register_user(name, email, password):
+
     response = requests.post(
         AUTH_URL + "/signup",
         headers=headers(),
@@ -239,10 +417,11 @@ def register_user(name, email, password):
     )
 
     if response.status_code not in (200, 201):
+
         try:
-            message = response.json().get(
-                "msg",
-                response.json().get("message")
+            message = (
+                response.json().get("msg")
+                or response.json().get("message")
             )
         except Exception:
             message = response.text
@@ -252,8 +431,12 @@ def register_user(name, email, password):
     return response.json()
 
 
+# =====================================
 # GET RECORDS
+# =====================================
+
 def get_items():
+
     response = requests.get(
         REST_URL + "/items",
         headers=headers(st.session_state.token),
@@ -271,8 +454,12 @@ def get_items():
     return response.json()
 
 
+# =====================================
 # ADD RECORD
+# =====================================
+
 def add_item(item):
+
     response = requests.post(
         REST_URL + "/items",
         headers={
@@ -287,8 +474,12 @@ def add_item(item):
         raise Exception(response.text)
 
 
+# =====================================
 # UPDATE RECORD
+# =====================================
+
 def update_item(item_id, data):
+
     response = requests.patch(
         REST_URL + "/items",
         headers={
@@ -307,8 +498,12 @@ def update_item(item_id, data):
         raise Exception(response.text)
 
 
+# =====================================
 # DELETE RECORD
+# =====================================
+
 def delete_item(item_id):
+
     response = requests.delete(
         REST_URL + "/items",
         headers=headers(st.session_state.token),
@@ -323,25 +518,40 @@ def delete_item(item_id):
         raise Exception(response.text)
 
 
+# =====================================
 # LOGIN PAGE
+# =====================================
+
 def show_login():
 
-    st.markdown(
-        "<h1 style='text-align:center;color:#176B3A;'>🏡 Home Harmony AI</h1>",
-        unsafe_allow_html=True
-    )
+    st.markdown("""
+    <div style="
+        text-align:center;
+        padding:35px 20px;
+        background:linear-gradient(135deg,#FCE7EF,#EEE5FA);
+        border-radius:24px;
+        margin-bottom:25px;
+        border:1px solid #EAD5E3;
+        box-shadow:0 12px 30px rgba(150,90,130,0.12);
+    ">
 
-    st.markdown(
-        "<h3 style='text-align:center;color:#26352A;'>Your Smart Home Organizer</h3>",
-        unsafe_allow_html=True
-    )
+        <div style="font-size:58px;">🏡</div>
 
-    st.markdown(
-        "<p style='text-align:center;color:#26352A;'>Organize your home, manage routines and simplify everyday life.</p>",
-        unsafe_allow_html=True
-    )
+        <h1 style="color:#925477;font-size:40px;">
+            Home Harmony AI
+        </h1>
 
-    st.write("")
+        <h3 style="color:#76549A;">
+            Your Smart Home Organizer
+        </h3>
+
+        <p style="color:#60485A;font-size:16px;">
+            A beautiful space, a peaceful mind.
+            Organize your home and simplify your everyday life.
+        </p>
+
+    </div>
+    """, unsafe_allow_html=True)
 
     left, center, right = st.columns([1, 2, 1])
 
@@ -350,12 +560,14 @@ def show_login():
         with st.container(border=True):
 
             login_tab, register_tab = st.tabs(
-                ["Login", "Create Account"]
+                ["♡ Login", "✿ Create Account"]
             )
 
             with login_tab:
 
-                st.subheader("Welcome Back!")
+                st.subheader("Welcome Back! ♡")
+
+                st.write("Sign in to manage your beautiful home.")
 
                 with st.form("login_form"):
 
@@ -372,12 +584,16 @@ def show_login():
                     )
 
                     if submitted:
+
                         try:
+
                             if not email or not password:
                                 st.warning(
-                                    "Please enter email and password."
+                                    "Please enter your email and password."
                                 )
+
                             else:
+
                                 result = login_user(
                                     email,
                                     password
@@ -400,7 +616,9 @@ def show_login():
 
             with register_tab:
 
-                st.subheader("Create Your Account")
+                st.subheader("Create Your Account ✿")
+
+                st.write("Start organizing your home today.")
 
                 with st.form("register_form"):
 
@@ -423,12 +641,17 @@ def show_login():
                     )
 
                     if submitted:
+
                         try:
+
                             if not name or not email or len(password) < 6:
+
                                 st.warning(
                                     "Enter all details. Password must have at least 6 characters."
                                 )
+
                             else:
+
                                 result = register_user(
                                     name,
                                     email,
@@ -436,6 +659,7 @@ def show_login():
                                 )
 
                                 if result.get("session"):
+
                                     user = result.get("user", {})
 
                                     st.session_state.token = (
@@ -448,6 +672,7 @@ def show_login():
                                     st.rerun()
 
                                 else:
+
                                     st.success(
                                         "Account created! Verify your email and then log in."
                                     )
@@ -456,18 +681,29 @@ def show_login():
                             st.error(str(error))
 
 
+# =====================================
 # DASHBOARD
+# =====================================
+
 def show_dashboard(items):
 
-    st.title("🏡 Home Dashboard")
+    st.markdown("""
+    <div class="welcome-banner">
+        <div style="font-size:48px;">🏡 ✨</div>
+        <h1 style="color:#925477;">Welcome to Your Home ♡</h1>
+        <p style="color:#60485A;font-size:17px;">
+            A little organization makes every day more beautiful.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.write("")
 
     st.subheader(
-        "Welcome back, " + st.session_state.name + "!"
+        "Hello, " + st.session_state.name + "! 💗"
     )
 
-    st.write(
-        "Manage your home activities from one place."
-    )
+    st.write("Here is your home management overview.")
 
     total = len(items)
 
@@ -486,39 +722,108 @@ def show_dashboard(items):
 
     a, b, c, d = st.columns(4)
 
-    a.metric("Total Records", total)
-    b.metric("Tasks", tasks)
-    c.metric("Groceries", groceries)
-    d.metric("Total Expenses", "₹" + format(expenses, ".2f"))
+    a.metric("♡ Total Records", total)
+    b.metric("✿ Tasks", tasks)
+    c.metric("🛒 Groceries", groceries)
+    d.metric("₹ Expenses", format(expenses, ".2f"))
 
     st.divider()
 
-    st.subheader("Your Home Management Modules")
+    st.subheader("Explore Your Home ✨")
 
-    descriptions = [
-        ("📝 Tasks", "Manage your daily tasks."),
-        ("🛒 Groceries", "Organize shopping lists."),
-        ("💰 Expenses", "Track household expenses."),
-        ("📦 Inventory", "Manage household products."),
-        ("🛋️ Room Organizer", "Organize your rooms."),
-        ("🍽️ Meal Planner", "Plan daily meals."),
-        ("🔧 Maintenance", "Track home maintenance.")
-    ]
+    st.caption(
+        "Scroll horizontally to explore all your home management features →"
+    )
 
-    columns = st.columns(3)
+    st.markdown("""
+    <div class="feature-carousel">
 
-    for index, (title, description) in enumerate(descriptions):
+        <div class="feature-card">
+            <div class="feature-icon">📝</div>
+            <div class="feature-title">Daily Tasks</div>
+            <div class="feature-description">
+                Organize your daily responsibilities and stay productive.
+            </div>
+        </div>
 
-        with columns[index % 3]:
-            with st.container(border=True):
-                st.subheader(title)
-                st.write(description)
+        <div class="feature-card">
+            <div class="feature-icon">🛒</div>
+            <div class="feature-title">Groceries</div>
+            <div class="feature-description">
+                Keep your shopping lists organized and updated.
+            </div>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon">💗</div>
+            <div class="feature-title">Expenses</div>
+            <div class="feature-description">
+                Track household spending and manage your budget.
+            </div>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon">📦</div>
+            <div class="feature-title">Inventory</div>
+            <div class="feature-description">
+                Keep track of products and household essentials.
+            </div>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon">🛋️</div>
+            <div class="feature-title">Room Organizer</div>
+            <div class="feature-description">
+                Create clean, organized and beautiful spaces.
+            </div>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon">🍓</div>
+            <div class="feature-title">Meal Planner</div>
+            <div class="feature-description">
+                Plan delicious meals and organize your food routine.
+            </div>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon">🪴</div>
+            <div class="feature-title">Maintenance</div>
+            <div class="feature-description">
+                Keep your home fresh and well maintained.
+            </div>
+        </div>
+
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.divider()
+
+    st.subheader("A Little Reminder ♡")
+
+    st.info(
+        "A peaceful home starts with small, organized steps. "
+        "Take one task at a time and enjoy your day!"
+    )
 
 
+# =====================================
 # MODULE PAGES
+# =====================================
+
 def show_module(module_name, kind, items):
 
-    st.title(module_name)
+    st.markdown(
+        f"""
+        <div class="welcome-banner">
+            <h1 style="color:#925477;">{module_name} ♡</h1>
+            <p style="color:#60485A;">
+                Manage and organize your home with ease.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
     with st.expander("➕ Add New Record", expanded=True):
 
@@ -548,17 +853,20 @@ def show_module(module_name, kind, items):
             notes = st.text_area("Notes")
 
             submitted = st.form_submit_button(
-                "Save Record",
+                "♡ Save Record",
                 use_container_width=True
             )
 
             if submitted:
 
                 if not title.strip():
+
                     st.warning("Please enter a title.")
 
                 else:
+
                     try:
+
                         add_item({
                             "user_id": st.session_state.user_id,
                             "kind": kind,
@@ -570,7 +878,7 @@ def show_module(module_name, kind, items):
                             "notes": notes
                         })
 
-                        st.success("Record saved successfully!")
+                        st.success("Record saved successfully! ♡")
                         st.rerun()
 
                     except Exception as error:
@@ -578,14 +886,16 @@ def show_module(module_name, kind, items):
 
     st.divider()
 
-    st.subheader("Saved Records")
+    st.subheader("Your Saved Records")
 
     module_items = [
         x for x in items if x["kind"] == kind
     ]
 
     if not module_items:
-        st.info("No records added yet.")
+
+        st.info("No records added yet. Add your first record above!")
+
         return
 
     for item in module_items:
@@ -639,6 +949,7 @@ def show_module(module_name, kind, items):
                 ):
 
                     try:
+
                         update_item(
                             item["id"],
                             {"status": selected_status}
@@ -658,6 +969,7 @@ def show_module(module_name, kind, items):
                 ):
 
                     try:
+
                         delete_item(item["id"])
 
                         st.success("Record deleted!")
@@ -667,16 +979,21 @@ def show_module(module_name, kind, items):
                         st.error(str(error))
 
 
+# =====================================
 # MAIN APPLICATION
+# =====================================
+
 def main():
 
     apply_theme()
 
     if not SUPABASE_URL or not SUPABASE_KEY:
+
         st.error(
             "Supabase configuration is missing. "
             "Please check Streamlit Secrets."
         )
+
         st.stop()
 
     if "token" not in st.session_state:
@@ -689,19 +1006,31 @@ def main():
         st.session_state.name = ""
 
     if not st.session_state.token:
+
         show_login()
+
         return
+
+    # SIDEBAR
 
     with st.sidebar:
 
-        st.title("🏡 Home Harmony AI")
-
-        st.write("Hello, " + st.session_state.name)
+        st.markdown("""
+        <div style="text-align:center;padding:15px 5px;">
+            <div style="font-size:45px;">🏡</div>
+            <h2 style="color:#925477;">Home Harmony AI</h2>
+            <p style="color:#70445F;">Your happy home space ♡</p>
+        </div>
+        """, unsafe_allow_html=True)
 
         st.divider()
 
+        st.write(
+            "Welcome, " + st.session_state.name + "!"
+        )
+
         page = st.radio(
-            "Navigation",
+            "Explore Your Home",
             [
                 "Dashboard",
                 "Tasks",
@@ -724,14 +1053,18 @@ def main():
 
             st.rerun()
 
+    # LOAD DATA
+
     try:
 
         items = get_items()
 
         if page == "Dashboard":
+
             show_dashboard(items)
 
         else:
+
             show_module(
                 page,
                 MODULES[page],
