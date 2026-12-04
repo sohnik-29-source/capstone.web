@@ -365,25 +365,93 @@ def apply_theme():
         50% { transform: translateY(-5px); }
     }
 
+    .feature-carousel {
+        display: flex;
+        gap: 18px;
+        overflow-x: auto;
+        padding: 20px 8px 28px;
+        scroll-snap-type: x mandatory;
+        scroll-behavior: smooth;
+    }
+
+    .feature-carousel::-webkit-scrollbar {
+        height: 7px;
+    }
+
+    .feature-carousel::-webkit-scrollbar-thumb {
+        background: #D9A9C6;
+        border-radius: 10px;
+    }
+
+    .feature-card {
+        flex: 0 0 230px;
+        min-height: 180px;
+        padding: 25px 20px;
+        border-radius: 22px;
+        background: linear-gradient(145deg, white, #FCEAF2);
+        border: 1px solid #EAD5E3;
+        box-shadow: 0 8px 20px rgba(130,75,110,0.10);
+        scroll-snap-align: start;
+        transition: all 0.35s ease;
+    }
+
+    .feature-card:nth-child(even) {
+        background: linear-gradient(145deg, white, #F0E8FA);
+    }
+
+    .feature-card:hover {
+        transform: perspective(900px)
+                   translateY(-10px)
+                   rotateY(-5deg)
+                   scale(1.03);
+        box-shadow: 0 18px 30px rgba(130,75,110,0.18);
+    }
+
+    .feature-icon {
+        font-size: 38px;
+        margin-bottom: 12px;
+    }
+
+    .feature-title {
+        color: #925477;
+        font-size: 19px;
+        font-weight: 700;
+    }
+
+    .feature-description {
+        color: #60485A;
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    hr {
+        border-color: #E8D2E0;
+    }
+
+
+    /* Photo-based dashboard design */
     .photo-hero {
-        background:
-            linear-gradient(90deg, rgba(35, 22, 34, .72), rgba(35, 22, 34, .12)),
-            url("https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1600&auto=format&fit=crop&q=85");
-        background-size: cover;
-        background-position: center;
-        min-height: 320px;
-        border-radius: 26px;
-        padding: 42px;
+        min-height: 330px;
         display: flex;
         flex-direction: column;
         justify-content: center;
-        color: white !important;
-        box-shadow: 0 15px 35px rgba(80,50,70,0.20);
-        border: 1px solid rgba(255,255,255,0.5);
+        padding: 38px;
+        border-radius: 26px;
+        overflow: hidden;
+        color: white;
+        background-image:
+            linear-gradient(90deg, rgba(48,30,43,0.72), rgba(48,30,43,0.12)),
+            url("https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1600&auto=format&fit=crop&q=85");
+        background-size: cover;
+        background-position: center;
+        border: 1px solid #EAD5E3;
+        box-shadow: 0 14px 32px rgba(100,65,90,0.18);
+        animation: floatBanner 5s ease-in-out infinite;
     }
 
     .photo-hero h1, .photo-hero p, .photo-hero span {
-        color: white !important;
+        color: #FFFFFF !important;
+        text-shadow: 0 2px 12px rgba(0,0,0,0.25);
     }
 
     .photo-carousel {
@@ -405,23 +473,23 @@ def apply_theme():
         flex: 0 0 255px;
         overflow: hidden;
         border-radius: 21px;
-        background: white;
+        background: #FFFFFF;
         border: 1px solid #EAD5E3;
-        box-shadow: 0 8px 22px rgba(130,75,110,0.10);
+        box-shadow: 0 8px 22px rgba(130,75,110,0.11);
         scroll-snap-align: start;
-        transition: transform .3s ease, box-shadow .3s ease;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
     }
 
     .photo-feature-card:hover {
         transform: translateY(-8px);
-        box-shadow: 0 16px 30px rgba(130,75,110,0.18);
+        box-shadow: 0 16px 30px rgba(130,75,110,0.20);
     }
 
     .photo-feature-card img {
+        display: block;
         width: 100%;
         height: 155px;
         object-fit: cover;
-        display: block;
     }
 
     .photo-feature-content { padding: 15px 17px 18px; }
@@ -429,17 +497,12 @@ def apply_theme():
         color: #925477;
         font-size: 18px;
         font-weight: 750;
-        margin-bottom: 7px;
+        margin-bottom: 6px;
     }
-
     .photo-feature-description {
         color: #705B6B;
         font-size: 13px;
         line-height: 1.5;
-    }
-
-    hr {
-        border-color: #E8D2E0;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -453,22 +516,26 @@ def apply_theme():
 
 
 # =====================================
-# MODULE DETAILS STORAGE
+# MODULE-SPECIFIC DATA STORAGE
 # =====================================
 
 def encode_details(details):
+
     return NOTE_PREFIX + json.dumps(details)
 
 
 def decode_details(item):
+
     raw = item.get("notes") or ""
 
     if raw.startswith(NOTE_PREFIX):
+
         try:
             return json.loads(raw[len(NOTE_PREFIX):])
         except Exception:
             return {"notes": raw}
 
+    # Keep old records readable
     return {"notes": raw}
 
 
@@ -505,46 +572,61 @@ def show_login():
     left, center, right = st.columns([1, 2, 1])
 
     with center:
+
         with st.container(border=True):
+
             login_tab, register_tab = st.tabs(
                 ["♡ Login", "✿ Create Account"]
             )
 
             with login_tab:
+
                 st.subheader("Welcome Back! ♡")
 
                 with st.form("login_form"):
+
                     email = st.text_input("Email Address")
                     password = st.text_input(
                         "Password",
                         type="password"
                     )
+
                     submitted = st.form_submit_button(
                         "Login",
                         use_container_width=True
                     )
 
                     if submitted:
+
                         try:
+
                             if not email or not password:
                                 st.warning("Enter your email and password.")
+
                             else:
+
                                 result = login_user(email, password)
                                 user = result.get("user", {})
+
                                 st.session_state.token = result["access_token"]
                                 st.session_state.user_id = user["id"]
+
                                 st.session_state.name = (
                                     user.get("user_metadata", {}).get("name")
                                     or email.split("@")[0]
                                 )
+
                                 st.rerun()
+
                         except Exception as error:
                             st.error(str(error))
 
             with register_tab:
+
                 st.subheader("Create Your Account ✿")
 
                 with st.form("register_form"):
+
                     name = st.text_input("Full Name")
                     email = st.text_input(
                         "Email Address",
@@ -555,34 +637,58 @@ def show_login():
                         type="password",
                         key="register_password"
                     )
+
                     submitted = st.form_submit_button(
                         "Create Account",
                         use_container_width=True
                     )
 
                     if submitted:
+
                         try:
+
                             if not name or not email or len(password) < 6:
                                 st.warning(
                                     "Enter all details. Password must have at least 6 characters."
                                 )
+
                             else:
-                                result = register_user(name, email, password)
-                                user = result.get("user", {})
-                                st.session_state.token = (
-                                    result["session"]["access_token"]
+
+                                result = register_user(
+                                    name,
+                                    email,
+                                    password
                                 )
-                                st.session_state.user_id = user["id"]
-                                st.session_state.name = name
-                                st.rerun()
+
+                                if result.get("session"):
+
+                                    user = result.get("user", {})
+
+                                    st.session_state.token = (
+                                        result["session"]["access_token"]
+                                    )
+                                    st.session_state.user_id = user["id"]
+                                    st.session_state.name = name
+
+                                    st.rerun()
+
+                                else:
+
+                                    st.success(
+                                        "Account created! Verify your email and then log in."
+                                    )
+
                         except Exception as error:
                             st.error(str(error))
+
+
 # =====================================
 # DASHBOARD
 # =====================================
 
 def show_dashboard(items):
 
+    # Large welcome banner
     st.markdown("""
     <div class="photo-hero">
         <span style="font-size:15px;letter-spacing:3px;font-weight:700;">
@@ -617,81 +723,56 @@ def show_dashboard(items):
 
     st.divider()
     st.subheader("Explore Your Home ✨")
-    st.caption("A little inspiration for every corner of your home — scroll to explore →")
+    st.caption("Explore the features below. Each feature has its own page in the sidebar.")
 
-    st.markdown("""
-    <div class="photo-carousel">
-        <div class="photo-feature-card">
-            <img src="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=700&auto=format&fit=crop&q=80" alt="Organized home workspace">
-            <div class="photo-feature-content">
-                <div class="photo-feature-title">📝 Daily Tasks</div>
-                <div class="photo-feature-description">
-                    Organize daily responsibilities and make every day feel lighter.
-                </div>
-            </div>
-        </div>
+    # Use native Streamlit image cards instead of raw HTML cards.
+    # This prevents HTML from appearing as visible text in the app.
+    features = [
+        {
+            "title": "📝 Daily Tasks",
+            "description": "Organize daily responsibilities and make every day feel lighter.",
+            "image": "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=700&auto=format&fit=crop&q=80"
+        },
+        {
+            "title": "🛒 Groceries",
+            "description": "Keep shopping lists, fresh produce and essentials in order.",
+            "image": "https://images.unsplash.com/photo-1542838132-92c53300491e?w=700&auto=format&fit=crop&q=80"
+        },
+        {
+            "title": "💗 Expenses",
+            "description": "Track household spending and stay on top of your budget.",
+            "image": "https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=700&auto=format&fit=crop&q=80"
+        },
+        {
+            "title": "📦 Inventory",
+            "description": "Know what you have and keep household supplies organized.",
+            "image": "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=700&auto=format&fit=crop&q=80"
+        },
+        {
+            "title": "🛋️ Room Organizer",
+            "description": "Create calm, beautiful and clutter-free living spaces.",
+            "image": "https://images.unsplash.com/photo-1616486029423-aaa4789e8c9a?w=700&auto=format&fit=crop&q=80"
+        },
+        {
+            "title": "🍓 Meal Planner",
+            "description": "Plan delicious everyday meals and keep ingredients ready.",
+            "image": "https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=700&auto=format&fit=crop&q=80"
+        },
+        {
+            "title": "🪴 Maintenance",
+            "description": "Keep your home fresh with simple maintenance routines.",
+            "image": "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=700&auto=format&fit=crop&q=80"
+        }
+    ]
 
-        <div class="photo-feature-card">
-            <img src="https://images.unsplash.com/photo-1542838132-92c53300491e?w=700&auto=format&fit=crop&q=80" alt="Fresh groceries">
-            <div class="photo-feature-content">
-                <div class="photo-feature-title">🛒 Groceries</div>
-                <div class="photo-feature-description">
-                    Keep shopping lists, fresh produce and essentials in order.
-                </div>
-            </div>
-        </div>
-
-        <div class="photo-feature-card">
-            <img src="https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=700&auto=format&fit=crop&q=80" alt="Expense planning">
-            <div class="photo-feature-content">
-                <div class="photo-feature-title">💗 Expenses</div>
-                <div class="photo-feature-description">
-                    Track household spending and stay on top of your budget.
-                </div>
-            </div>
-        </div>
-
-        <div class="photo-feature-card">
-            <img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=700&auto=format&fit=crop&q=80" alt="Organized home interior">
-            <div class="photo-feature-content">
-                <div class="photo-feature-title">📦 Inventory</div>
-                <div class="photo-feature-description">
-                    Know what you have and keep household supplies organized.
-                </div>
-            </div>
-        </div>
-
-        <div class="photo-feature-card">
-            <img src="https://images.unsplash.com/photo-1616486029423-aaa4789e8c9a?w=700&auto=format&fit=crop&q=80" alt="Beautiful organized living room">
-            <div class="photo-feature-content">
-                <div class="photo-feature-title">🛋️ Room Organizer</div>
-                <div class="photo-feature-description">
-                    Create calm, beautiful and clutter-free living spaces.
-                </div>
-            </div>
-        </div>
-
-        <div class="photo-feature-card">
-            <img src="https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=700&auto=format&fit=crop&q=80" alt="Healthy meal preparation">
-            <div class="photo-feature-content">
-                <div class="photo-feature-title">🍓 Meal Planner</div>
-                <div class="photo-feature-description">
-                    Plan delicious everyday meals and keep ingredients ready.
-                </div>
-            </div>
-        </div>
-
-        <div class="photo-feature-card">
-            <img src="https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=700&auto=format&fit=crop&q=80" alt="Clean and maintained home">
-            <div class="photo-feature-content">
-                <div class="photo-feature-title">🪴 Maintenance</div>
-                <div class="photo-feature-description">
-                    Keep your home fresh with simple maintenance routines.
-                </div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    for row_start in range(0, len(features), 3):
+        columns = st.columns(3, gap="medium")
+        for column, feature in zip(columns, features[row_start:row_start + 3]):
+            with column:
+                with st.container(border=True):
+                    st.image(feature["image"], use_container_width=True)
+                    st.markdown("**" + feature["title"] + "**")
+                    st.caption(feature["description"])
 
     st.info("A peaceful home starts with small, organized steps. ♡")
 
@@ -1219,11 +1300,10 @@ def show_module(module_name, kind, items):
                         }
                     )
 
-    # =================================
-    # DISPLAY SAVED RECORDS
-    # =================================
-
     st.divider()
+
+    # DISPLAY SAVED RECORDS
+
     st.subheader("Your Saved Records ♡")
 
     module_items = [
@@ -1370,6 +1450,7 @@ def show_module(module_name, kind, items):
                     except Exception as error:
                         st.error(str(error))
 
+
 # =====================================
 # SAVE RECORD FUNCTION
 # =====================================
@@ -1385,6 +1466,7 @@ def save_record(
 ):
 
     if not title or not title.strip():
+
         st.warning("Please enter a name or title.")
         return
 
@@ -1410,10 +1492,6 @@ def save_record(
 
         st.error("Unable to save record: " + str(error))
 
-
-# =====================================
-# MAIN APPLICATION
-# =====================================
 
 def main():
 
@@ -1493,10 +1571,6 @@ def main():
             "Unable to load your records: " + str(error)
         )
 
-
-# =====================================
-# START APPLICATION
-# =====================================
 
 initialize_database()
 main()
