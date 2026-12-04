@@ -1,8 +1,11 @@
 
 import streamlit as st
-import requests
-import os
+import sqlite3
+import hashlib
+import secrets
 import json
+from contextlib import contextmanager
+from pathlib import Path
 from datetime import date
 
 st.set_page_config(
@@ -12,19 +15,10 @@ st.set_page_config(
 )
 
 # =====================================
-# SUPABASE CONFIGURATION
+# SQLITE DATABASE
 # =====================================
 
-try:
-    SUPABASE_URL = st.secrets["SUPABASE_URL"].rstrip("/")
-    SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
-except Exception:
-    SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
-    SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
-
-AUTH_URL = SUPABASE_URL + "/auth/v1"
-REST_URL = SUPABASE_URL + "/rest/v1"
-
+DB_PATH = Path(__file__).resolve().parent / "home_harmony.db"
 NOTE_PREFIX = "__HOME_HARMONY_DATA__"
 
 MODULES = {
@@ -38,21 +32,285 @@ MODULES = {
 }
 
 
+@contextmanager
+def get_connection():
+    connection = sqlite3.connect(DB_PATH, timeout=30)
+    connection.row_factory = sqlite3.Row
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def initialize_database():
+    with get_connection() as connection:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                category TEXT DEFAULT '',
+                amount REAL DEFAULT 0,
+                due_date TEXT DEFAULT '',
+                status TEXT DEFAULT 'Pending',
+                notes TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            )
+        """)
+
+
 # =====================================
-# THEME
+# PASSWORD SECURITY
+# =====================================
+
+def hash_password(password):
+    salt = secrets.token_hex(16)
+
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt.encode("utf-8"),
+        260000
+    ).hex()
+
+    return salt + "$" + digest
+
+
+def verify_password(password, stored_hash):
+    try:
+        salt, expected = stored_hash.split("$", 1)
+
+        actual = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt.encode("utf-8"),
+            260000
+        ).hex()
+
+        return secrets.compare_digest(actual, expected)
+
+    except (ValueError, AttributeError):
+        return False
+
+
+# =====================================
+# LOCAL LOGIN AND REGISTRATION
+# =====================================
+
+def login_user(email, password):
+
+    with get_connection() as connection:
+        user = connection.execute(
+            """
+            SELECT id, name, email, password_hash
+            FROM users
+            WHERE email = ?
+            """,
+            (email.strip().lower(),)
+        ).fetchone()
+
+    if user is None or not verify_password(
+        password,
+        user["password_hash"]
+    ):
+        raise Exception("Incorrect email or password.")
+
+    return {
+        "access_token": secrets.token_urlsafe(32),
+        "user": {
+            "id": user["id"],
+            "email": user["email"],
+            "user_metadata": {
+                "name": user["name"]
+            }
+        }
+    }
+
+
+def register_user(name, email, password):
+
+    name = name.strip()
+    email = email.strip().lower()
+
+    if not name or not email or len(password) < 6:
+        raise Exception(
+            "Enter all details. Password must have at least 6 characters."
+        )
+
+    try:
+        with get_connection() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO users (name, email, password_hash)
+                VALUES (?, ?, ?)
+                """,
+                (name, email, hash_password(password))
+            )
+
+            user_id = cursor.lastrowid
+
+    except sqlite3.IntegrityError:
+        raise Exception(
+            "An account with this email already exists."
+        )
+
+    return {
+        "session": {
+            "access_token": secrets.token_urlsafe(32)
+        },
+        "user": {
+            "id": user_id,
+            "email": email
+        }
+    }
+
+
+# =====================================
+# DATABASE OPERATIONS
+# =====================================
+
+def get_items():
+
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT id, user_id, kind, title, category, amount,
+                   due_date, status, notes, created_at
+            FROM items
+            WHERE user_id = ?
+            ORDER BY created_at DESC, id DESC
+            """,
+            (int(st.session_state.user_id),)
+        ).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def add_item(item):
+
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO items
+                (user_id, kind, title, category, amount,
+                 due_date, status, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                int(item["user_id"]),
+                item["kind"],
+                item["title"],
+                item.get("category", ""),
+                float(item.get("amount") or 0),
+                str(item.get("due_date", "")),
+                item.get("status", "Pending"),
+                item.get("notes", "")
+            )
+        )
+
+
+def update_item(item_id, data):
+
+    allowed_fields = {
+        "title",
+        "category",
+        "amount",
+        "due_date",
+        "status",
+        "notes"
+    }
+
+    fields = [
+        (key, value)
+        for key, value in data.items()
+        if key in allowed_fields
+    ]
+
+    if not fields:
+        return
+
+    assignments = ", ".join(
+        f"{key} = ?" for key, value in fields
+    )
+
+    values = [value for key, value in fields]
+
+    values.extend([
+        int(item_id),
+        int(st.session_state.user_id)
+    ])
+
+    with get_connection() as connection:
+        cursor = connection.execute(
+            f"""
+            UPDATE items
+            SET {assignments}
+            WHERE id = ? AND user_id = ?
+            """,
+            values
+        )
+
+        if cursor.rowcount == 0:
+            raise Exception(
+                "Record not found or you do not have permission to update it."
+            )
+
+
+def delete_item(item_id):
+
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            DELETE FROM items
+            WHERE id = ? AND user_id = ?
+            """,
+            (
+                int(item_id),
+                int(st.session_state.user_id)
+            )
+        )
+
+        if cursor.rowcount == 0:
+            raise Exception(
+                "Record not found or you do not have permission to delete it."
+            )
+
+
+# =====================================
+# THEME AND DESIGN
 # =====================================
 
 def apply_theme():
 
     st.markdown("""
     <style>
+
     html {
         scroll-behavior: smooth;
     }
 
     .stApp {
         background: linear-gradient(
-            135deg, #FFF7F8, #F8F0FA, #FFF9F1
+            135deg,
+            #FFF7F8,
+            #F8F0FA,
+            #FFF9F1
         );
         color: #493746;
     }
@@ -73,7 +331,9 @@ def apply_theme():
 
     [data-testid="stSidebar"] {
         background: linear-gradient(
-            180deg, #F8E5EF, #EEE6FA
+            180deg,
+            #F8E5EF,
+            #EEE6FA
         );
         border-right: 1px solid #E8C9DC;
     }
@@ -115,7 +375,9 @@ def apply_theme():
     .stButton > button,
     .stFormSubmitButton > button {
         background: linear-gradient(
-            90deg, #C46C98, #9872B5
+            90deg,
+            #C46C98,
+            #9872B5
         ) !important;
         color: white !important;
         border: none !important;
@@ -173,7 +435,10 @@ def apply_theme():
 
     .welcome-banner {
         background: linear-gradient(
-            120deg, #FCE7EF, #EEE5FA, #FFF0E5
+            120deg,
+            #FCE7EF,
+            #EEE5FA,
+            #FFF0E5
         );
         border-radius: 25px;
         padding: 30px;
@@ -183,8 +448,13 @@ def apply_theme():
     }
 
     @keyframes floatBanner {
-        0%, 100% { transform: translateY(0); }
-        50% { transform: translateY(-5px); }
+        0%, 100% {
+            transform: translateY(0);
+        }
+
+        50% {
+            transform: translateY(-5px);
+        }
     }
 
     .feature-carousel {
@@ -210,7 +480,11 @@ def apply_theme():
         min-height: 180px;
         padding: 25px 20px;
         border-radius: 22px;
-        background: linear-gradient(145deg, white, #FCEAF2);
+        background: linear-gradient(
+            145deg,
+            white,
+            #FCEAF2
+        );
         border: 1px solid #EAD5E3;
         box-shadow: 0 8px 20px rgba(130,75,110,0.10);
         scroll-snap-align: start;
@@ -218,7 +492,11 @@ def apply_theme():
     }
 
     .feature-card:nth-child(even) {
-        background: linear-gradient(145deg, white, #F0E8FA);
+        background: linear-gradient(
+            145deg,
+            white,
+            #F0E8FA
+        );
     }
 
     .feature-card:hover {
@@ -256,154 +534,16 @@ def apply_theme():
             transition-duration: 0.01ms !important;
         }
     }
+
     </style>
     """, unsafe_allow_html=True)
 
 
 # =====================================
-# AUTHENTICATION
-# =====================================
-
-def headers(token=None):
-
-    result = {
-        "apikey": SUPABASE_KEY,
-        "Content-Type": "application/json"
-    }
-
-    if token:
-        result["Authorization"] = "Bearer " + token
-
-    return result
-
-
-def login_user(email, password):
-
-    response = requests.post(
-        AUTH_URL + "/token?grant_type=password",
-        headers=headers(),
-        json={
-            "email": email,
-            "password": password
-        },
-        timeout=20
-    )
-
-    if response.status_code == 200:
-        return response.json()
-
-    try:
-        message = (
-            response.json().get("msg")
-            or response.json().get("message")
-            or response.json().get("error_description")
-        )
-    except Exception:
-        message = response.text
-
-    raise Exception(message or "Login failed.")
-
-
-def register_user(name, email, password):
-
-    response = requests.post(
-        AUTH_URL + "/signup",
-        headers=headers(),
-        json={
-            "email": email,
-            "password": password,
-            "data": {"name": name}
-        },
-        timeout=20
-    )
-
-    if response.status_code not in (200, 201):
-        raise Exception(response.text)
-
-    return response.json()
-
-
-# =====================================
-# DATABASE FUNCTIONS
-# =====================================
-
-def get_items():
-
-    response = requests.get(
-        REST_URL + "/items",
-        headers=headers(st.session_state.token),
-        params={
-            "select": "*",
-            "user_id": "eq." + st.session_state.user_id,
-            "order": "created_at.desc"
-        },
-        timeout=20
-    )
-
-    if response.status_code != 200:
-        raise Exception(response.text)
-
-    return response.json()
-
-
-def add_item(item):
-
-    response = requests.post(
-        REST_URL + "/items",
-        headers={
-            **headers(st.session_state.token),
-            "Prefer": "return=representation"
-        },
-        json=item,
-        timeout=20
-    )
-
-    if response.status_code not in (200, 201):
-        raise Exception(response.text)
-
-
-def update_item(item_id, data):
-
-    response = requests.patch(
-        REST_URL + "/items",
-        headers={
-            **headers(st.session_state.token),
-            "Prefer": "return=representation"
-        },
-        params={
-            "id": "eq." + str(item_id),
-            "user_id": "eq." + st.session_state.user_id
-        },
-        json=data,
-        timeout=20
-    )
-
-    if response.status_code not in (200, 204):
-        raise Exception(response.text)
-
-
-def delete_item(item_id):
-
-    response = requests.delete(
-        REST_URL + "/items",
-        headers=headers(st.session_state.token),
-        params={
-            "id": "eq." + str(item_id),
-            "user_id": "eq." + st.session_state.user_id
-        },
-        timeout=20
-    )
-
-    if response.status_code not in (200, 204):
-        raise Exception(response.text)
-
-
-# =====================================
-# MODULE-SPECIFIC DATA STORAGE
+# MODULE DETAILS STORAGE
 # =====================================
 
 def encode_details(details):
-
     return NOTE_PREFIX + json.dumps(details)
 
 
@@ -415,10 +555,10 @@ def decode_details(item):
 
         try:
             return json.loads(raw[len(NOTE_PREFIX):])
+
         except Exception:
             return {"notes": raw}
 
-    # Keep old records readable
     return {"notes": raw}
 
 
@@ -439,12 +579,15 @@ def show_login():
         box-shadow:0 12px 30px rgba(150,90,130,0.12);
     ">
         <div style="font-size:58px;">🏡</div>
+
         <h1 style="color:#925477;font-size:40px;">
             Home Harmony AI
         </h1>
+
         <h3 style="color:#76549A;">
             Your Smart Home Organizer
         </h3>
+
         <p style="color:#60485A;">
             A beautiful space, a peaceful mind.
             Organize your home and simplify your everyday life.
@@ -469,6 +612,7 @@ def show_login():
                 with st.form("login_form"):
 
                     email = st.text_input("Email Address")
+
                     password = st.text_input(
                         "Password",
                         type="password"
@@ -484,7 +628,9 @@ def show_login():
                         try:
 
                             if not email or not password:
-                                st.warning("Enter your email and password.")
+                                st.warning(
+                                    "Enter your email and password."
+                                )
 
                             else:
 
@@ -511,10 +657,12 @@ def show_login():
                 with st.form("register_form"):
 
                     name = st.text_input("Full Name")
+
                     email = st.text_input(
                         "Email Address",
                         key="register_email"
                     )
+
                     password = st.text_input(
                         "Create Password",
                         type="password",
@@ -543,23 +691,16 @@ def show_login():
                                     password
                                 )
 
-                                if result.get("session"):
+                                user = result.get("user", {})
 
-                                    user = result.get("user", {})
+                                st.session_state.token = (
+                                    result["session"]["access_token"]
+                                )
 
-                                    st.session_state.token = (
-                                        result["session"]["access_token"]
-                                    )
-                                    st.session_state.user_id = user["id"]
-                                    st.session_state.name = name
+                                st.session_state.user_id = user["id"]
+                                st.session_state.name = name
 
-                                    st.rerun()
-
-                                else:
-
-                                    st.success(
-                                        "Account created! Verify your email and then log in."
-                                    )
+                                st.rerun()
 
                         except Exception as error:
                             st.error(str(error))
@@ -574,7 +715,11 @@ def show_dashboard(items):
     st.markdown("""
     <div class="welcome-banner">
         <div style="font-size:48px;">🏡 ✨</div>
-        <h1 style="color:#925477;">Welcome to Your Home ♡</h1>
+
+        <h1 style="color:#925477;">
+            Welcome to Your Home ♡
+        </h1>
+
         <p style="color:#60485A;font-size:17px;">
             A little organization makes every day more beautiful.
         </p>
@@ -583,16 +728,26 @@ def show_dashboard(items):
 
     st.write("")
 
-    st.subheader("Hello, " + st.session_state.name + "! 💗")
+    st.subheader(
+        "Hello, " + st.session_state.name + "! 💗"
+    )
 
     total = len(items)
 
-    tasks = sum(1 for x in items if x["kind"] == "task")
-    groceries = sum(1 for x in items if x["kind"] == "grocery")
+    tasks = sum(
+        1 for x in items
+        if x["kind"] == "task"
+    )
+
+    groceries = sum(
+        1 for x in items
+        if x["kind"] == "grocery"
+    )
 
     expenses = sum(
         float(x.get("amount") or 0)
-        for x in items if x["kind"] == "expense"
+        for x in items
+        if x["kind"] == "expense"
     )
 
     a, b, c, d = st.columns(4)
@@ -606,7 +761,9 @@ def show_dashboard(items):
 
     st.subheader("Explore Your Home ✨")
 
-    st.caption("Scroll horizontally to explore your features →")
+    st.caption(
+        "Scroll horizontally to explore your features →"
+    )
 
     st.markdown("""
     <div class="feature-carousel">
@@ -614,43 +771,57 @@ def show_dashboard(items):
         <div class="feature-card">
             <div class="feature-icon">📝</div>
             <div class="feature-title">Daily Tasks</div>
-            <div class="feature-description">Organize daily responsibilities.</div>
+            <div class="feature-description">
+                Organize daily responsibilities.
+            </div>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">🛒</div>
             <div class="feature-title">Groceries</div>
-            <div class="feature-description">Manage shopping lists and essentials.</div>
+            <div class="feature-description">
+                Manage shopping lists and essentials.
+            </div>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">💗</div>
             <div class="feature-title">Expenses</div>
-            <div class="feature-description">Track household spending.</div>
+            <div class="feature-description">
+                Track household spending.
+            </div>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">📦</div>
             <div class="feature-title">Inventory</div>
-            <div class="feature-description">Manage household products.</div>
+            <div class="feature-description">
+                Manage household products.
+            </div>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">🛋️</div>
             <div class="feature-title">Room Organizer</div>
-            <div class="feature-description">Organize beautiful spaces.</div>
+            <div class="feature-description">
+                Organize beautiful spaces.
+            </div>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">🍓</div>
             <div class="feature-title">Meal Planner</div>
-            <div class="feature-description">Plan everyday meals.</div>
+            <div class="feature-description">
+                Plan everyday meals.
+            </div>
         </div>
 
         <div class="feature-card">
             <div class="feature-icon">🪴</div>
             <div class="feature-title">Maintenance</div>
-            <div class="feature-description">Maintain your home.</div>
+            <div class="feature-description">
+                Maintain your home.
+            </div>
         </div>
 
     </div>
@@ -662,7 +833,50 @@ def show_dashboard(items):
 
 
 # =====================================
-# DIFFERENT FORMS FOR EACH MODULE
+# SAVE RECORD FUNCTION
+# =====================================
+
+def save_record(
+    kind,
+    title,
+    category,
+    amount,
+    record_date,
+    status,
+    details
+):
+
+    if not title or not title.strip():
+        st.warning("Please enter a name or title.")
+        return
+
+    try:
+
+        record = {
+            "user_id": st.session_state.user_id,
+            "kind": kind,
+            "title": title.strip(),
+            "category": category,
+            "amount": amount,
+            "due_date": str(record_date),
+            "status": status,
+            "notes": encode_details(details)
+        }
+
+        add_item(record)
+
+        st.success(
+            "Your record has been saved successfully! ♡"
+        )
+
+        st.rerun()
+
+    except Exception as error:
+        st.error("Unable to save record: " + str(error))
+
+
+# =====================================
+# MODULE-SPECIFIC FORMS
 # =====================================
 
 def show_module(module_name, kind, items):
@@ -717,7 +931,7 @@ def show_module(module_name, kind, items):
     st.write("")
 
     # ---------------------------------
-    # TASKS FORM
+    # TASKS
     # ---------------------------------
 
     if kind == "task":
@@ -766,8 +980,12 @@ def show_module(module_name, kind, items):
                 if submitted:
 
                     save_record(
-                        kind, title, category, 0,
-                        due_date, status,
+                        kind,
+                        title,
+                        category,
+                        0,
+                        due_date,
+                        status,
                         {
                             "priority": priority,
                             "description": description
@@ -775,7 +993,7 @@ def show_module(module_name, kind, items):
                     )
 
     # ---------------------------------
-    # GROCERIES FORM
+    # GROCERIES
     # ---------------------------------
 
     elif kind == "grocery":
@@ -846,8 +1064,12 @@ def show_module(module_name, kind, items):
                 if submitted:
 
                     save_record(
-                        kind, title, category, price,
-                        date.today(), status,
+                        kind,
+                        title,
+                        category,
+                        price,
+                        date.today(),
+                        status,
                         {
                             "quantity": quantity,
                             "unit": unit,
@@ -856,7 +1078,7 @@ def show_module(module_name, kind, items):
                     )
 
     # ---------------------------------
-    # EXPENSES FORM
+    # EXPENSES
     # ---------------------------------
 
     elif kind == "expense":
@@ -918,8 +1140,12 @@ def show_module(module_name, kind, items):
                 if submitted:
 
                     save_record(
-                        kind, title, category, amount,
-                        expense_date, "Recorded",
+                        kind,
+                        title,
+                        category,
+                        amount,
+                        expense_date,
+                        "Recorded",
                         {
                             "payment_method": payment_method,
                             "notes": notes
@@ -927,7 +1153,7 @@ def show_module(module_name, kind, items):
                     )
 
     # ---------------------------------
-    # INVENTORY FORM
+    # INVENTORY
     # ---------------------------------
 
     elif kind == "inventory":
@@ -985,8 +1211,12 @@ def show_module(module_name, kind, items):
                 if submitted:
 
                     save_record(
-                        kind, title, category, 0,
-                        purchase_date, "Available",
+                        kind,
+                        title,
+                        category,
+                        0,
+                        purchase_date,
+                        "Available",
                         {
                             "quantity": quantity,
                             "location": location,
@@ -996,7 +1226,7 @@ def show_module(module_name, kind, items):
                     )
 
     # ---------------------------------
-    # ROOM ORGANIZER FORM
+    # ROOM ORGANIZER
     # ---------------------------------
 
     elif kind == "room":
@@ -1049,8 +1279,12 @@ def show_module(module_name, kind, items):
                 if submitted:
 
                     save_record(
-                        kind, title, room_type, 0,
-                        date.today(), status,
+                        kind,
+                        title,
+                        room_type,
+                        0,
+                        date.today(),
+                        status,
                         {
                             "furniture": furniture,
                             "notes": notes
@@ -1058,7 +1292,7 @@ def show_module(module_name, kind, items):
                     )
 
     # ---------------------------------
-    # MEAL PLANNER FORM
+    # MEAL PLANNER
     # ---------------------------------
 
     elif kind == "meal":
@@ -1112,8 +1346,12 @@ def show_module(module_name, kind, items):
                 if submitted:
 
                     save_record(
-                        kind, title, meal_type, 0,
-                        meal_date, status,
+                        kind,
+                        title,
+                        meal_type,
+                        0,
+                        meal_date,
+                        status,
                         {
                             "ingredients": ingredients,
                             "preparation": preparation
@@ -1121,7 +1359,7 @@ def show_module(module_name, kind, items):
                     )
 
     # ---------------------------------
-    # MAINTENANCE FORM
+    # MAINTENANCE
     # ---------------------------------
 
     elif kind == "maintenance":
@@ -1176,22 +1414,28 @@ def show_module(module_name, kind, items):
                 if submitted:
 
                     save_record(
-                        kind, title, category, 0,
-                        scheduled_date, status,
+                        kind,
+                        title,
+                        category,
+                        0,
+                        scheduled_date,
+                        status,
                         {
                             "priority": priority,
                             "notes": notes
                         }
                     )
 
-    st.divider()
-
+    # =================================
     # DISPLAY SAVED RECORDS
+    # =================================
 
+    st.divider()
     st.subheader("Your Saved Records ♡")
 
     module_items = [
-        x for x in items if x["kind"] == kind
+        x for x in items
+        if x["kind"] == kind
     ]
 
     if not module_items:
@@ -1216,8 +1460,14 @@ def show_module(module_name, kind, items):
 
                 st.write("Category:", item.get("category"))
                 st.write("Due Date:", item.get("due_date"))
-                st.write("Priority:", details.get("priority", "Not specified"))
-                st.write("Description:", details.get("description", ""))
+                st.write(
+                    "Priority:",
+                    details.get("priority", "Not specified")
+                )
+                st.write(
+                    "Description:",
+                    details.get("description", "")
+                )
 
             elif kind == "grocery":
 
@@ -1227,14 +1477,23 @@ def show_module(module_name, kind, items):
                     str(details.get("quantity", "")),
                     details.get("unit", "")
                 )
-                st.write("Estimated Price: ₹", item.get("amount") or 0)
+                st.write(
+                    "Estimated Price: ₹",
+                    item.get("amount") or 0
+                )
                 st.write("Notes:", details.get("notes", ""))
 
             elif kind == "expense":
 
                 st.write("Category:", item.get("category"))
-                st.write("Amount: ₹", item.get("amount") or 0)
-                st.write("Payment Method:", details.get("payment_method", "Not specified"))
+                st.write(
+                    "Amount: ₹",
+                    item.get("amount") or 0
+                )
+                st.write(
+                    "Payment Method:",
+                    details.get("payment_method", "Not specified")
+                )
                 st.write("Expense Date:", item.get("due_date"))
                 st.write("Notes:", details.get("notes", ""))
 
@@ -1242,43 +1501,90 @@ def show_module(module_name, kind, items):
 
                 st.write("Category:", item.get("category"))
                 st.write("Quantity:", details.get("quantity", ""))
-                st.write("Storage Location:", details.get("location", ""))
+                st.write(
+                    "Storage Location:",
+                    details.get("location", "")
+                )
                 st.write("Purchase Date:", item.get("due_date"))
-                st.write("Expiry Date:", details.get("expiry_date", ""))
+                st.write(
+                    "Expiry Date:",
+                    details.get("expiry_date", "")
+                )
                 st.write("Notes:", details.get("notes", ""))
 
             elif kind == "room":
 
                 st.write("Room Type:", item.get("category"))
-                st.write("Furniture / Items:", details.get("furniture", ""))
+                st.write(
+                    "Furniture / Items:",
+                    details.get("furniture", "")
+                )
                 st.write("Notes:", details.get("notes", ""))
 
             elif kind == "meal":
 
                 st.write("Meal Type:", item.get("category"))
                 st.write("Meal Date:", item.get("due_date"))
-                st.write("Ingredients:", details.get("ingredients", ""))
-                st.write("Preparation:", details.get("preparation", ""))
+                st.write(
+                    "Ingredients:",
+                    details.get("ingredients", "")
+                )
+                st.write(
+                    "Preparation:",
+                    details.get("preparation", "")
+                )
 
             elif kind == "maintenance":
 
                 st.write("Category:", item.get("category"))
-                st.write("Scheduled Date:", item.get("due_date"))
-                st.write("Priority:", details.get("priority", ""))
+                st.write(
+                    "Scheduled Date:",
+                    item.get("due_date")
+                )
+                st.write(
+                    "Priority:",
+                    details.get("priority", "")
+                )
                 st.write("Notes:", details.get("notes", ""))
 
-            st.write("Status:", item.get("status", "Not specified"))
-
-            # STATUS UPDATE
+            st.write(
+                "Status:",
+                item.get("status", "Not specified")
+            )
 
             status_options = {
-                "task": ["Pending", "In Progress", "Completed"],
-                "grocery": ["To Buy", "Purchased"],
-                "expense": ["Recorded"],
-                "inventory": ["Available", "Low Stock", "Out of Stock"],
-                "room": ["Not Started", "In Progress", "Organized"],
-                "meal": ["Planned", "Preparing", "Completed"],
-                "maintenance": ["Pending", "Scheduled", "Completed"]
+                "task": [
+                    "Pending",
+                    "In Progress",
+                    "Completed"
+                ],
+                "grocery": [
+                    "To Buy",
+                    "Purchased"
+                ],
+                "expense": [
+                    "Recorded"
+                ],
+                "inventory": [
+                    "Available",
+                    "Low Stock",
+                    "Out of Stock"
+                ],
+                "room": [
+                    "Not Started",
+                    "In Progress",
+                    "Organized"
+                ],
+                "meal": [
+                    "Planned",
+                    "Preparing",
+                    "Completed"
+                ],
+                "maintenance": [
+                    "Pending",
+                    "Scheduled",
+                    "Completed"
+                ]
             }
 
             choices = status_options[kind]
@@ -1336,63 +1642,12 @@ def show_module(module_name, kind, items):
 
 
 # =====================================
-# SAVE RECORD FUNCTION
-# =====================================
-
-def save_record(
-    kind,
-    title,
-    category,
-    amount,
-    record_date,
-    status,
-    details
-):
-
-    if not title or not title.strip():
-
-        st.warning("Please enter a name or title.")
-        return
-
-    try:
-
-        record = {
-            "user_id": st.session_state.user_id,
-            "kind": kind,
-            "title": title.strip(),
-            "category": category,
-            "amount": amount,
-            "due_date": str(record_date),
-            "status": status,
-            "notes": encode_details(details)
-        }
-
-        add_item(record)
-
-        st.success("Your record has been saved successfully! ♡")
-        st.rerun()
-
-    except Exception as error:
-
-        st.error("Unable to save record: " + str(error))
-
-
-# =====================================
 # MAIN APPLICATION
 # =====================================
 
 def main():
 
     apply_theme()
-
-    if not SUPABASE_URL or not SUPABASE_KEY:
-
-        st.error(
-            "Supabase configuration is missing. "
-            "Please check Streamlit Secrets."
-        )
-
-        st.stop()
 
     if "token" not in st.session_state:
         st.session_state.token = None
@@ -1420,7 +1675,9 @@ def main():
 
         st.divider()
 
-        st.write("Welcome, " + st.session_state.name + "!")
+        st.write(
+            "Welcome, " + st.session_state.name + "!"
+        )
 
         page = st.radio(
             "Explore Your Home",
@@ -1438,7 +1695,10 @@ def main():
 
         st.divider()
 
-        if st.button("Logout", use_container_width=True):
+        if st.button(
+            "Logout",
+            use_container_width=True
+        ):
 
             st.session_state.token = None
             st.session_state.user_id = None
@@ -1469,4 +1729,9 @@ def main():
         )
 
 
+# =====================================
+# START APPLICATION
+# =====================================
+
+initialize_database()
 main()
